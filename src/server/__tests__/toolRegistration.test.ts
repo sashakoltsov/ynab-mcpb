@@ -51,6 +51,7 @@ const EXPECTED_TOOLS_BY_DOMAIN = {
 	month: ["ynab_get_month", "ynab_list_months"],
 	reconciliation: ["ynab_compare_transactions", "ynab_reconcile_account"],
 	utility: ["ynab_get_user"],
+	undo: ["ynab_undo_history", "ynab_undo_last", "ynab_undo"],
 	server: [
 		"ynab_set_default_budget",
 		"ynab_get_default_budget",
@@ -63,13 +64,13 @@ const EXPECTED_TOOLS_BY_DOMAIN = {
 const ALL_EXPECTED_TOOLS = Object.values(EXPECTED_TOOLS_BY_DOMAIN).flat();
 
 /** Expected total tool count */
-const EXPECTED_TOOL_COUNT = 28;
+const EXPECTED_TOOL_COUNT = 31;
 
 describe("Tool Registration", () => {
 	// Config is mocked at module level, no env setup needed
 
 	describe("Tool Count Verification", () => {
-		it("registers exactly 28 tools", () => {
+		it("registers exactly 31 tools", () => {
 			const server = new YNABMCPServer(false);
 			const tools = server.getToolRegistry().listTools();
 			expect(tools).toHaveLength(EXPECTED_TOOL_COUNT);

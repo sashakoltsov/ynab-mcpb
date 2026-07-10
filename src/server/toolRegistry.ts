@@ -2,6 +2,7 @@ import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import { toJSONSchema, z } from "zod/v4";
 import { fromZodError } from "zod-validation-error";
 import type { MCPToolAnnotations } from "../types/toolAnnotations.js";
+import { runInUndoGroup } from "./undo/context.js";
 
 export type SecurityWrapperFactory = <T extends Record<string, unknown>>(
 	namespace: string,
@@ -307,10 +308,12 @@ export class ToolRegistry {
 					if (options.sendProgress) {
 						context.sendProgress = options.sendProgress;
 					}
-					const handlerResult = await tool.handler({
-						input: validated,
-						context,
-					});
+					const handlerResult = await runInUndoGroup(tool.name, () =>
+						tool.handler({
+							input: validated,
+							context,
+						}),
+					);
 					// Validate output against schema if present
 					// Skip validation if handler returned an error
 					if (handlerResult.isError) {

@@ -28,6 +28,11 @@ const envSchema = z.object({
 	LOG_LEVEL: z
 		.enum(["trace", "debug", "info", "warn", "error", "fatal"])
 		.default("info"),
+	// Undo journal (local, single-user). Disable with "true"; override path or
+	// retention as needed. See src/server/undo/.
+	YNAB_UNDO_DISABLED: z.enum(["true", "false"]).optional(),
+	YNAB_UNDO_JOURNAL_PATH: z.string().min(1).optional(),
+	YNAB_UNDO_MAX_ENTRIES: z.string().optional(),
 });
 
 export type AppConfig = z.infer<typeof envSchema>;

@@ -33,6 +33,7 @@ import {
 } from "../tools/schemas/outputs/index.js";
 import { ToolAnnotationPresets } from "../tools/toolCategories.js";
 import { registerTransactionTools } from "../tools/transactionTools.js";
+import { registerUndoTools } from "../tools/undoTools.js";
 import { registerUtilityTools } from "../tools/utilityTools.js";
 import { ValidationError, YNABErrorCode } from "../types/index.js";
 import type { ToolContext } from "../types/toolRegistration.js";
@@ -65,6 +66,8 @@ import {
 	type ToolDefinition,
 	ToolRegistry,
 } from "./toolRegistry.js";
+import { wrapApiForUndo } from "./undo/apiProxy.js";
+import { getUndoJournal } from "./undo/journal.js";
 
 /**
  * YNAB MCP Server class that provides integration with You Need A Budget API
@@ -93,7 +96,10 @@ export class YNABMCPServer {
 		this.defaultBudgetId = this.configInstance.YNAB_DEFAULT_BUDGET_ID;
 
 		// Initialize YNAB API
-		this.ynabAPI = new ynab.API(this.configInstance.YNAB_ACCESS_TOKEN);
+		this.ynabAPI = wrapApiForUndo(
+			new ynab.API(this.configInstance.YNAB_ACCESS_TOKEN),
+			getUndoJournal(),
+		);
 
 		// Determine server version (prefer package.json)
 		this.serverVersion = this.readPackageVersion() ?? "0.0.0";
@@ -443,6 +449,7 @@ export class YNABMCPServer {
 		registerTransactionTools(this.toolRegistry, toolContext);
 		registerReconciliationTools(this.toolRegistry, toolContext);
 		registerUtilityTools(this.toolRegistry, toolContext);
+		registerUndoTools(this.toolRegistry, toolContext);
 
 		// Server-owned inline tools stay here because they depend on instance state (default budget,
 		// diagnostics manager, cache manager, response formatter) rather than the factory context.
