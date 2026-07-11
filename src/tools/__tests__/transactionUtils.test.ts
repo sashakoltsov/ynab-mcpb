@@ -972,80 +972,75 @@ describe("transactionUtils", () => {
 			vi.clearAllMocks();
 		});
 
-		it("should return default message for unknown error", () => {
+		// handleTransactionError now delegates to the shared ErrorHandler, which
+		// returns a rich, structured error (code / userMessage / suggestions) instead
+		// of a flat { message } payload. These assertions check the structured contract.
+		const expectStructuredError = (expected: Record<string, unknown>): void => {
+			expect(responseFormatter.format).toHaveBeenCalledWith(
+				expect.objectContaining({
+					error: expect.objectContaining({
+						...expected,
+						userMessage: expect.any(String),
+						suggestions: expect.any(Array),
+					}),
+				}),
+			);
+		};
+
+		it("should return a structured error for unknown errors", () => {
 			const result = handleTransactionError(
 				new Error("Unknown error"),
 				"Default message",
 			);
 			expect(result.isError).toBe(true);
 			expect(result.content[0].type).toBe("text");
-			expect(responseFormatter.format).toHaveBeenCalledWith({
-				error: { message: "Default message" },
-			});
+			expectStructuredError({ code: "UNKNOWN_ERROR" });
 		});
 
 		it("should handle 401 Unauthorized error", () => {
 			const error = new Error("401 Unauthorized: Invalid token");
 			handleTransactionError(error, "Default message");
-			expect(responseFormatter.format).toHaveBeenCalledWith({
-				error: { message: "Invalid or expired YNAB access token" },
-			});
+			expectStructuredError({ code: 401 });
 		});
 
 		it("should handle 403 Forbidden error", () => {
 			const error = new Error("403 Forbidden");
 			handleTransactionError(error, "Default message");
-			expect(responseFormatter.format).toHaveBeenCalledWith({
-				error: { message: "Insufficient permissions to access YNAB data" },
-			});
+			expectStructuredError({ code: 403 });
 		});
 
 		it("should handle 404 Not Found error", () => {
 			const error = new Error("404 Not Found");
 			handleTransactionError(error, "Default message");
-			expect(responseFormatter.format).toHaveBeenCalledWith({
-				error: {
-					message: "Budget, account, category, or transaction not found",
-				},
-			});
+			expectStructuredError({ code: 404 });
 		});
 
 		it("should handle 429 Rate Limit error", () => {
 			const error = new Error("429 Too Many Requests");
 			handleTransactionError(error, "Default message");
-			expect(responseFormatter.format).toHaveBeenCalledWith({
-				error: { message: "Rate limit exceeded. Please try again later" },
-			});
+			expectStructuredError({ code: 429 });
 		});
 
 		it("should handle 500 Internal Server Error", () => {
 			const error = new Error("500 Internal Server Error");
 			handleTransactionError(error, "Default message");
-			expect(responseFormatter.format).toHaveBeenCalledWith({
-				error: { message: "YNAB service is currently unavailable" },
-			});
+			expectStructuredError({ code: 500 });
 		});
 
 		it('should handle error with "Unauthorized" keyword', () => {
 			const error = new Error("Request failed: Unauthorized access");
 			handleTransactionError(error, "Default message");
-			expect(responseFormatter.format).toHaveBeenCalledWith({
-				error: { message: "Invalid or expired YNAB access token" },
-			});
+			expectStructuredError({ code: 401 });
 		});
 
 		it("should handle non-Error objects", () => {
 			handleTransactionError("string error", "Default message");
-			expect(responseFormatter.format).toHaveBeenCalledWith({
-				error: { message: "Default message" },
-			});
+			expectStructuredError({ code: "UNKNOWN_ERROR" });
 		});
 
 		it("should handle null error", () => {
 			handleTransactionError(null, "Default message");
-			expect(responseFormatter.format).toHaveBeenCalledWith({
-				error: { message: "Default message" },
-			});
+			expectStructuredError({ code: "UNKNOWN_ERROR" });
 		});
 	});
 });

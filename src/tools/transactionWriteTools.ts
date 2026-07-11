@@ -204,9 +204,10 @@ export async function handleCreateTransaction(
 				matched_transaction_id: transaction.matched_transaction_id,
 				import_id: transaction.import_id,
 				deleted: transaction.deleted,
-				// New fields for account balance
-				account_balance: account.balance,
-				account_cleared_balance: account.cleared_balance,
+				// Account balance in major currency units (e.g. pounds), consistent
+				// with `amount` above and every read tool.
+				account_balance: milliunitsToAmount(account.balance),
+				account_cleared_balance: milliunitsToAmount(account.cleared_balance),
 				subtransactions: transaction.subtransactions?.map((subtransaction) => ({
 					id: subtransaction.id,
 					transaction_id: subtransaction.transaction_id,
@@ -232,7 +233,7 @@ export async function handleCreateTransaction(
 			structuredContent: createdTxData,
 		};
 	} catch (error) {
-		return handleTransactionError(error, "Failed to create transaction");
+		return handleTransactionError(error, "creating transaction");
 	}
 }
 
@@ -243,6 +244,24 @@ const BIG_TICKET_THRESHOLD_MILLIUNITS = 50000; // $50.00
 const COLLAPSE_THRESHOLD = 5; // Collapse if 5 or more remaining items
 const MAX_ITEMS_PER_MEMO = 5;
 const MAX_MEMO_LENGTH = 150;
+
+/**
+ * Converts a YNAB transaction's monetary fields from milliunits to major
+ * currency units (e.g. pounds), including any subtransactions, so bulk
+ * responses are consistent with the single-transaction and read tools.
+ */
+function toMajorUnitTransaction(
+	transaction: ynab.TransactionDetail,
+): ynab.TransactionDetail {
+	return {
+		...transaction,
+		amount: milliunitsToAmount(transaction.amount),
+		subtransactions: transaction.subtransactions.map((sub) => ({
+			...sub,
+			amount: milliunitsToAmount(sub.amount),
+		})),
+	};
+}
 
 /**
  * Truncates a string to fit within maxLength, adding ellipsis if truncated
@@ -1039,8 +1058,8 @@ export async function handleUpdateTransaction(
 				import_id: transaction.import_id,
 				deleted: transaction.deleted,
 			},
-			updated_balance: account.balance,
-			updated_cleared_balance: account.cleared_balance,
+			updated_balance: milliunitsToAmount(account.balance),
+			updated_cleared_balance: milliunitsToAmount(account.cleared_balance),
 		};
 		return {
 			content: [
@@ -1052,7 +1071,7 @@ export async function handleUpdateTransaction(
 			structuredContent: updatedTxData,
 		};
 	} catch (error) {
-		return handleTransactionError(error, "Failed to update transaction");
+		return handleTransactionError(error, "updating transaction");
 	}
 }
 
@@ -1152,8 +1171,8 @@ export async function handleDeleteTransaction(
 				id: transaction.id,
 				deleted: transaction.deleted,
 			},
-			updated_balance: account.balance,
-			updated_cleared_balance: account.cleared_balance,
+			updated_balance: milliunitsToAmount(account.balance),
+			updated_cleared_balance: milliunitsToAmount(account.cleared_balance),
 		};
 		return {
 			content: [
@@ -1165,7 +1184,7 @@ export async function handleDeleteTransaction(
 			structuredContent: deletedTxData,
 		};
 	} catch (error) {
-		return handleTransactionError(error, "Failed to delete transaction");
+		return handleTransactionError(error, "deleting transaction");
 	}
 }
 
@@ -1383,7 +1402,9 @@ export async function handleCreateTransactions(
 				server_knowledge: responseData.server_knowledge,
 				summary,
 				results,
-				transactions: responseData.transactions ?? [],
+				transactions: (responseData.transactions ?? []).map(
+					toMajorUnitTransaction,
+				),
 				duplicate_import_ids: responseData.duplicate_import_ids ?? [],
 				message: `Processed ${summary.total_requested} transactions: ${summary.created} created, ${summary.duplicates} duplicates, ${summary.failed} failed.`,
 			};
@@ -1946,7 +1967,7 @@ export async function handleUpdateTransactions(
 				server_knowledge: responseData.server_knowledge,
 				summary,
 				results,
-				transactions: updatedTransactions,
+				transactions: updatedTransactions.map(toMajorUnitTransaction),
 				message: `Processed ${summary.total_requested} transactions: ${summary.updated} updated, ${summary.failed} failed.`,
 			};
 

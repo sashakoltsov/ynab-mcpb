@@ -1158,8 +1158,8 @@ describe("transactionTools", () => {
 
 			const response = JSON.parse(result.content[0].text);
 			expect(response.transaction.amount).toBe(-75);
-			expect(response.transaction.account_balance).toBe(250000);
-			expect(response.transaction.account_cleared_balance).toBe(225000);
+			expect(response.transaction.account_balance).toBe(250);
+			expect(response.transaction.account_cleared_balance).toBe(225);
 			expect(response.transaction.subtransactions).toEqual([
 				{
 					id: "sub-1",

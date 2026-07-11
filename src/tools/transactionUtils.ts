@@ -5,6 +5,7 @@ import type { SaveTransactionsResponseData } from "ynab/dist/models/SaveTransact
 import { CacheKeys } from "../server/cacheKeys.js";
 import { CacheManager, cacheManager } from "../server/cacheManager.js";
 import type { DeltaCache } from "../server/deltaCache.js";
+import { ErrorHandler } from "../server/errorHandler.js";
 import { globalRequestLogger } from "../server/requestLogger.js";
 import { invalidateBudgetResourceCaches } from "../server/resourceCacheInvalidation.js";
 import { responseFormatter } from "../server/responseFormatter.js";
@@ -323,17 +324,18 @@ export function correlateResults(
 		const key = generateCorrelationKey(transaction);
 		if (key.startsWith("hash:")) {
 			register(createdByHash, key, transaction.id);
-			// YNAB populates payee_id on responses even when the request only sent payee_name.
-			// Register a secondary hash using payee_name only so requests that omitted payee_id
-			// (e.g. reconciliation bulk creates) can still find their created transaction.
-			if (transaction.payee_id) {
-				const nameOnlyKey = generateCorrelationKey({
-					...transaction,
-					payee_id: null,
-				});
-				if (nameOnlyKey !== key) {
-					register(createdByHash, nameOnlyKey, transaction.id);
-				}
+			// A request usually identifies its payee by name, while YNAB's response
+			// carries only payee_id (and vice versa), so the payee segment never lines
+			// up across request/response and the full-key match fails. Register a
+			// payee-agnostic key as a fallback so the created transaction can still be
+			// correlated by its remaining fields (account/date/amount/category/memo/...).
+			const payeelessKey = generateCorrelationKey({
+				...transaction,
+				payee_id: null,
+				payee_name: null,
+			});
+			if (payeelessKey !== key) {
+				register(createdByHash, payeelessKey, transaction.id);
 			}
 		} else {
 			register(createdByImportId, key, transaction.id);
@@ -386,6 +388,21 @@ export function correlateResults(
 				toCorrelationPayload({ ...transaction, import_id: undefined }),
 			);
 			transactionId = popId(createdByHash, hashKey);
+		}
+
+		if (!transactionId) {
+			// Final fallback: correlate ignoring payee entirely. The request may carry
+			// payee_name while the YNAB response carries payee_id, so the payee segment
+			// can't be compared directly. The remaining fields still identify the row.
+			const payeelessKey = generateCorrelationKey(
+				toCorrelationPayload({
+					...transaction,
+					payee_id: undefined,
+					payee_name: undefined,
+					import_id: undefined,
+				}),
+			);
+			transactionId = popId(createdByHash, payeelessKey);
 		}
 
 		if (transactionId) {
@@ -597,48 +614,10 @@ export function handleTransactionError(
 	error: unknown,
 	defaultMessage: string,
 ): CallToolResult {
-	let errorMessage = defaultMessage;
-
-	if (error instanceof Error) {
-		if (
-			error.message.includes("401") ||
-			error.message.includes("Unauthorized")
-		) {
-			errorMessage = "Invalid or expired YNAB access token";
-		} else if (
-			error.message.includes("403") ||
-			error.message.includes("Forbidden")
-		) {
-			errorMessage = "Insufficient permissions to access YNAB data";
-		} else if (
-			error.message.includes("404") ||
-			error.message.includes("Not Found")
-		) {
-			errorMessage = "Budget, account, category, or transaction not found";
-		} else if (
-			error.message.includes("429") ||
-			error.message.includes("Too Many Requests")
-		) {
-			errorMessage = "Rate limit exceeded. Please try again later";
-		} else if (
-			error.message.includes("500") ||
-			error.message.includes("Internal Server Error")
-		) {
-			errorMessage = "YNAB service is currently unavailable";
-		}
-	}
-
-	return {
-		isError: true,
-		content: [
-			{
-				type: "text",
-				text: responseFormatter.format({
-					error: {
-						message: errorMessage,
-					},
-				}),
-			},
-		],
-	};
+	// Delegate to the shared ErrorHandler so transaction errors get the same rich,
+	// structured response (code / userMessage / suggestions) as the rest of the
+	// server, with robust YNAB API and HTTP-status detection. `defaultMessage`
+	// doubles as the context string — it names the entity (e.g. "transaction"),
+	// which the handler uses to tailor the user-facing message and suggestions.
+	return new ErrorHandler(responseFormatter).handleError(error, defaultMessage);
 }

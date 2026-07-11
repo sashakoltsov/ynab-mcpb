@@ -13,9 +13,9 @@
  *   transaction: {
  *     id: "txn-123",
  *     date: "2025-11-18",
- *     amount: -25500,
- *     account_balance: 1500000, // Raw milliunits: $1,500.00
- *     account_cleared_balance: 1000000 // Raw milliunits: $1,000.00
+ *     amount: -25.5,
+ *     account_balance: 1500.0, // Major currency units (e.g. pounds)
+ *     account_cleared_balance: 1000.0 // Major currency units (e.g. pounds)
  *   }
  * }
  *
@@ -74,16 +74,17 @@ export type Subtransaction = z.infer<typeof SubtransactionSchema>;
  * Extends base transaction schema with balance tracking.
  *
  * @remarks
- * IMPORTANT: `account_balance` and `account_cleared_balance` are **raw YNAB milliunits** (not user-facing dollar amounts).
- * These values come directly from the YNAB API Account object and represent 1/1000th of the currency unit.
- * For example, $1,250.50 is represented as 1250500 milliunits.
+ * `account_balance` and `account_cleared_balance` are returned in **major currency
+ * units** (e.g. pounds), consistent with `amount` and every read tool. The raw YNAB
+ * milliunit values from the Account object are divided by 1000 before being returned.
+ * For example, 1250500 milliunits is returned as 1250.5.
  *
  * @see src/tools/transactionTools.ts:950-1094 - create_transaction handler
  * @see src/tools/transactionTools.ts:1336-1530 - update_transaction handler
  */
 export const TransactionWithBalanceSchema = TransactionSchema.extend({
-	account_balance: z.number().optional(), // Raw YNAB milliunits
-	account_cleared_balance: z.number().optional(), // Raw YNAB milliunits
+	account_balance: z.number().optional(), // Major currency units (e.g. pounds)
+	account_cleared_balance: z.number().optional(), // Major currency units (e.g. pounds)
 	subtransactions: z.array(SubtransactionSchema).optional(),
 });
 
@@ -261,9 +262,9 @@ export type DryRunWarning = z.infer<typeof DryRunWarningSchema>;
  *   transaction: {
  *     id: "txn-123",
  *     date: "2025-11-18",
- *     amount: -25500,
- *     account_balance: 1500000, // Raw milliunits: $1,500.00
- *     account_cleared_balance: 1000000 // Raw milliunits: $1,000.00
+ *     amount: -25.5,
+ *     account_balance: 1500.0, // Major currency units (e.g. pounds)
+ *     account_cleared_balance: 1000.0 // Major currency units (e.g. pounds)
  *   }
  * }
  *
@@ -402,8 +403,8 @@ export type CreateTransactionsOutput = z.infer<
  * // Normal execution
  * {
  *   transaction: { id: "txn-123", amount: -30000, ... },
- *   updated_balance: 1450000, // Raw milliunits: $1,450.00
- *   updated_cleared_balance: 950000 // Raw milliunits: $950.00
+ *   updated_balance: 1450.0, // Major currency units (e.g. pounds)
+ *   updated_cleared_balance: 950.0 // Major currency units (e.g. pounds)
  * }
  *
  * @example
@@ -422,8 +423,8 @@ export const UpdateTransactionOutputSchema = z.union([
 	}),
 	z.object({
 		transaction: TransactionWithBalanceSchema,
-		updated_balance: z.number(), // Raw YNAB milliunits
-		updated_cleared_balance: z.number(), // Raw YNAB milliunits
+		updated_balance: z.number(), // Major currency units (e.g. pounds)
+		updated_cleared_balance: z.number(), // Major currency units (e.g. pounds)
 	}),
 ]);
 
@@ -519,8 +520,8 @@ export type UpdateTransactionsOutput = z.infer<
  * {
  *   message: "Transaction deleted successfully",
  *   transaction: { id: "txn-123", deleted: true },
- *   updated_balance: 175500,
- *   updated_cleared_balance: 125500
+ *   updated_balance: 175.5,
+ *   updated_cleared_balance: 125.5
  * }
  *
  * @example
@@ -543,8 +544,8 @@ export const DeleteTransactionOutputSchema = z.union([
 			id: z.string(),
 			deleted: z.boolean(),
 		}),
-		updated_balance: z.number(), // Raw YNAB milliunits
-		updated_cleared_balance: z.number(), // Raw YNAB milliunits
+		updated_balance: z.number(), // Major currency units (e.g. pounds)
+		updated_cleared_balance: z.number(), // Major currency units (e.g. pounds)
 	}),
 ]);
 

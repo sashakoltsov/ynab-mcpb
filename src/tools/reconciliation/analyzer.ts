@@ -34,6 +34,20 @@ import { normalizeYNABTransactions } from "./ynabAdapter.js";
 // --- Helper Functions ---
 
 /**
+ * YNAB system payees that never appear on a bank statement, so they should not be
+ * reported as "missing from statement" during reconciliation.
+ */
+const SYSTEM_PAYEE_NAMES = new Set<string>([
+	"Starting Balance",
+	"Manual Balance Adjustment",
+	"Reconciliation Balance Adjustment",
+]);
+
+function isSystemPayee(payee: string | null | undefined): boolean {
+	return typeof payee === "string" && SYSTEM_PAYEE_NAMES.has(payee);
+}
+
+/**
  * Calculate the date range from bank transactions
  * Returns { minDate, maxDate } as ISO date strings (YYYY-MM-DD)
  */
@@ -76,6 +90,7 @@ function filterByDateRange(
 	ynabTransactions: YNABTransaction[],
 	dateRange: { minDate: string; maxDate: string },
 	dateToleranceDays = 7,
+	statementEndDate?: string,
 ): { inRange: YNABTransaction[]; outsideRange: YNABTransaction[] } {
 	// Validate dateToleranceDays is non-negative
 	const safeToleranceDays = dateToleranceDays < 0 ? 0 : dateToleranceDays;
@@ -117,10 +132,23 @@ function filterByDateRange(
 	);
 	const minDateStr = minDateWithBuffer.toISOString().split("T")[0] ?? "";
 
-	const maxDateWithBuffer = new Date(
-		Date.UTC(maxYear, maxMonth - 1, maxDay + safeToleranceDays),
-	);
-	const maxDateStr = maxDateWithBuffer.toISOString().split("T")[0] ?? "";
+	// Upper bound: when an explicit statement end date is provided, use it as a hard
+	// ceiling with no tolerance padding above it, so YNAB transactions dated after the
+	// statement close are treated as outside the period (rather than being pulled in by
+	// the posting-delay buffer). Without a statement date, fall back to the CSV's latest
+	// date plus the tolerance buffer.
+	const hasStatementCap =
+		typeof statementEndDate === "string" &&
+		/^\d{4}-\d{2}-\d{2}$/.test(statementEndDate);
+	let maxDateStr: string;
+	if (hasStatementCap) {
+		maxDateStr = statementEndDate;
+	} else {
+		const maxDateWithBuffer = new Date(
+			Date.UTC(maxYear, maxMonth - 1, maxDay + safeToleranceDays),
+		);
+		maxDateStr = maxDateWithBuffer.toISOString().split("T")[0] ?? "";
+	}
 
 	for (const txn of ynabTransactions) {
 		// Compare dates as strings (YYYY-MM-DD format sorts correctly)
@@ -493,6 +521,7 @@ export function analyzeReconciliation(
 		cleared_balance?: number;
 		uncleared_balance?: number;
 	},
+	statementEndDate?: string,
 ): ReconciliationAnalysis {
 	// Step 1: Parse bank CSV using new Parser (or use provided result)
 	let parseResult: CSVParseResult;
@@ -525,6 +554,7 @@ export function analyzeReconciliation(
 			allYNABTransactions,
 			csvDateRange,
 			dateToleranceDays,
+			statementEndDate,
 		);
 		ynabInRange = filtered.inRange;
 		ynabOutsideRange = filtered.outsideRange;
@@ -579,7 +609,9 @@ export function analyzeReconciliation(
 			matchedYnabIds.add(match.ynabTransaction.id);
 		}
 	}
-	const unmatchedYNAB = ynabInRange.filter((t) => !matchedYnabIds.has(t.id));
+	const unmatchedYNAB = ynabInRange.filter(
+		(t) => !matchedYnabIds.has(t.id) && !isSystemPayee(t.payee),
+	);
 
 	// Step 6: Calculate balances (use ALL YNAB transactions for balance calculation)
 	const balances = calculateBalances(

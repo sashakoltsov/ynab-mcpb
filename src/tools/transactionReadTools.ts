@@ -318,7 +318,7 @@ export async function handleGetTransaction(
 			structuredContent: txData,
 		};
 	} catch (error) {
-		return handleTransactionError(error, "Failed to get transaction");
+		return handleTransactionError(error, "getting transaction");
 	}
 }
 
