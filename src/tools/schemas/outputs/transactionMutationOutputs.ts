@@ -483,7 +483,7 @@ export const UpdateTransactionsOutputSchema = z.union([
 			validation: z.literal("passed"),
 			summary: z.object({
 				total_transactions: z.number(),
-				accounts_affected: z.number(),
+				accounts_affected: z.array(z.string()),
 				fields_to_update: z.array(z.string()),
 			}),
 			transactions_preview: z.array(DryRunPreviewItemSchema),

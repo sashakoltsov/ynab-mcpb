@@ -230,6 +230,7 @@ export async function handleExportTransactions(
 				response = await ynabAPI.transactions.getTransactions(
 					budgetId,
 					params.since_date,
+					undefined, // untilDate — not exposed by this tool; must be skipped so `type` lands in the right position
 					params.type,
 				);
 			}

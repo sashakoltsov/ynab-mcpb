@@ -3,9 +3,40 @@ import {
 	CreateReceiptSplitTransactionOutputSchema,
 	SubtransactionPreviewSchema,
 	TransactionDryRunPreviewSchema,
+	UpdateTransactionsOutputSchema,
 } from "../transactionMutationOutputs.js";
 
 describe("Transaction Mutation Schema Type Safety", () => {
+	describe("UpdateTransactionsOutputSchema dry-run", () => {
+		it("accepts the preview shape the handler actually emits", () => {
+			const dryRun = {
+				dry_run: true as const,
+				action: "ynab_update_transactions" as const,
+				validation: "passed" as const,
+				summary: {
+					total_transactions: 2,
+					accounts_affected: ["acct-1", "acct-2"],
+					fields_to_update: ["category_id", "memo"],
+				},
+				transactions_preview: [
+					{
+						transaction_id: "txn-1",
+						before: { category_id: "cat-1" },
+						after: { category_id: "cat-2" },
+					},
+					{
+						transaction_id: "txn-2",
+						before: "unavailable" as const,
+						after: { memo: "note" },
+					},
+				],
+				note: "Dry run complete.",
+			};
+			const result = UpdateTransactionsOutputSchema.safeParse(dryRun);
+			expect(result.success).toBe(true);
+		});
+	});
+
 	describe("TransactionDryRunPreviewSchema", () => {
 		it("should accept valid transaction preview", () => {
 			const validPreview = {

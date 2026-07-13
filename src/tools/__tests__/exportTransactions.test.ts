@@ -108,6 +108,20 @@ describe("exportTransactions", () => {
 	});
 
 	describe("handleExportTransactions", () => {
+		it("passes type in the correct SDK argument slot (untilDate skipped)", async () => {
+			await handleExportTransactions(mockYnabAPI, {
+				budget_id: "test-budget",
+				type: "unapproved",
+			});
+			// SDK signature is getTransactions(budgetId, sinceDate?, untilDate?, type?, ...)
+			expect(mockYnabAPI.transactions.getTransactions).toHaveBeenCalledWith(
+				"test-budget",
+				undefined,
+				undefined,
+				"unapproved",
+			);
+		});
+
 		it("should export minimal fields by default", async () => {
 			const params = { budget_id: "test-budget" };
 
