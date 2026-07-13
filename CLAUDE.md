@@ -65,6 +65,25 @@ npm run prepare             # Prepare package for publication (runs build:prod)
 npm run prepublishOnly      # Pre-publish checks (runs tests + build)
 ```
 
+### Running locally in Claude Desktop (this fork's setup)
+
+This fork is **not** installed as a packaged `.mcpb`. It runs directly from the local build via a Claude Desktop MCP config entry, e.g.:
+
+```json
+"ynab": {
+  "command": "node",
+  "args": ["/Users/sasha/dev/ynab-mcp/dist/index.js"],
+  "env": {
+    "YNAB_ACCESS_TOKEN": "…",
+    "YNAB_DEFAULT_BUDGET_ID": "…"
+  }
+}
+```
+
+`dist/index.js` is the unbundled build (needs `node_modules` present); `dist/bundle/index.cjs` is the self-contained alternative. Point at whichever — both are produced by `npm run build`.
+
+**To deploy a code change:** run `npm run build`, then **fully quit and reopen Claude Desktop**. MCP servers load only at startup, so closing a window won't reload them. No `.mcpb` packaging or reinstall is needed for this setup — `package:mcpb` is only for distributing a versioned install, and its `generate:mcpb` step currently requires PowerShell (`pwsh`).
+
 ## Architecture Overview
 
 The architecture is modular and service-oriented:
