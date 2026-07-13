@@ -68,6 +68,7 @@ import {
 } from "./toolRegistry.js";
 import { wrapApiForUndo } from "./undo/apiProxy.js";
 import { getUndoJournal } from "./undo/journal.js";
+import { wrapApiWithRetry } from "./ynabRetry.js";
 
 /**
  * YNAB MCP Server class that provides integration with You Need A Budget API
@@ -97,7 +98,7 @@ export class YNABMCPServer {
 
 		// Initialize YNAB API
 		this.ynabAPI = wrapApiForUndo(
-			new ynab.API(this.configInstance.YNAB_ACCESS_TOKEN),
+			wrapApiWithRetry(new ynab.API(this.configInstance.YNAB_ACCESS_TOKEN)),
 			getUndoJournal(),
 		);
 

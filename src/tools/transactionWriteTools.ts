@@ -956,6 +956,27 @@ export async function handleUpdateTransaction(
 			transactionData.flag_color =
 				params.flag_color as ynab.TransactionFlagColor;
 		}
+		// Convert to a split in place when subtransactions are provided. The
+		// schema guarantees they sum to `amount` and that no parent category_id
+		// is set (a split parent has no single category).
+		if (params.subtransactions && params.subtransactions.length > 0) {
+			transactionData.subtransactions = params.subtransactions.map(
+				(subtransaction) => {
+					const mapped: SaveSubTransaction = {
+						amount: subtransaction.amount,
+					};
+					if (subtransaction.payee_name !== undefined)
+						mapped.payee_name = subtransaction.payee_name;
+					if (subtransaction.payee_id !== undefined)
+						mapped.payee_id = subtransaction.payee_id;
+					if (subtransaction.category_id !== undefined)
+						mapped.category_id = subtransaction.category_id;
+					if (subtransaction.memo !== undefined)
+						mapped.memo = subtransaction.memo;
+					return mapped;
+				},
+			);
+		}
 
 		const response = await ynabAPI.transactions.updateTransaction(
 			budgetId,
@@ -1919,6 +1940,27 @@ export async function handleUpdateTransactions(
 					if (transaction.flag_color !== undefined) {
 						transactionData.flag_color =
 							transaction.flag_color as ynab.TransactionFlagColor;
+					}
+					if (
+						transaction.subtransactions &&
+						transaction.subtransactions.length > 0
+					) {
+						transactionData.subtransactions = transaction.subtransactions.map(
+							(subtransaction) => {
+								const mapped: SaveSubTransaction = {
+									amount: subtransaction.amount,
+								};
+								if (subtransaction.payee_name !== undefined)
+									mapped.payee_name = subtransaction.payee_name;
+								if (subtransaction.payee_id !== undefined)
+									mapped.payee_id = subtransaction.payee_id;
+								if (subtransaction.category_id !== undefined)
+									mapped.category_id = subtransaction.category_id;
+								if (subtransaction.memo !== undefined)
+									mapped.memo = subtransaction.memo;
+								return mapped;
+							},
+						);
 					}
 
 					return transactionData;

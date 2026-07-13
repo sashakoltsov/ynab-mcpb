@@ -314,6 +314,66 @@ export interface ReceiptCategoryCalculation {
 // ============================================================================
 
 /**
+ * Subtransaction input accepted by the update tools to convert a transaction
+ * into a split in place. Mirrors the create-transaction subtransaction shape.
+ */
+const UpdateSubtransactionSchema = z
+	.object({
+		amount: z
+			.number()
+			.int("Subtransaction amount must be an integer in milliunits"),
+		payee_name: z.string().optional(),
+		payee_id: z.string().optional(),
+		category_id: z.string().optional(),
+		memo: z.string().optional(),
+	})
+	.strict();
+
+/**
+ * Shared validation for split updates. When subtransactions are provided the
+ * caller must also send the parent `amount` (so the split can be validated),
+ * the subtransactions must sum to it, and the parent must not carry its own
+ * `category_id` — a split parent has no single category.
+ */
+function refineSplitUpdate(
+	data: {
+		amount?: number | undefined;
+		category_id?: string | undefined;
+		subtransactions?: { amount: number }[] | undefined;
+	},
+	ctx: z.RefinementCtx,
+): void {
+	if (!data.subtransactions || data.subtransactions.length === 0) return;
+	if (data.amount === undefined) {
+		ctx.addIssue({
+			code: z.ZodIssueCode.custom,
+			message: "amount is required when providing subtransactions",
+			path: ["amount"],
+		});
+	} else {
+		const total = data.subtransactions.reduce(
+			(sum, sub) => sum + sub.amount,
+			0,
+		);
+		if (total !== data.amount) {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				message: "Amount must equal the sum of subtransaction amounts",
+				path: ["amount"],
+			});
+		}
+	}
+	if (data.category_id !== undefined) {
+		ctx.addIssue({
+			code: z.ZodIssueCode.custom,
+			message:
+				"Do not set category_id when providing subtransactions; the split parent has no category",
+			path: ["category_id"],
+		});
+	}
+}
+
+/**
  * Schema for ynab:update_transaction tool parameters
  */
 export const UpdateTransactionSchema = z
@@ -338,9 +398,14 @@ export const UpdateTransactionSchema = z
 		flag_color: z
 			.enum(["red", "orange", "yellow", "green", "blue", "purple"])
 			.optional(),
+		subtransactions: z
+			.array(UpdateSubtransactionSchema)
+			.min(1, "At least one subtransaction is required when provided")
+			.optional(),
 		dry_run: z.boolean().optional(),
 	})
-	.strict();
+	.strict()
+	.superRefine(refineSplitUpdate);
 
 export type UpdateTransactionParams = z.infer<typeof UpdateTransactionSchema>;
 
@@ -372,6 +437,10 @@ const BulkUpdateTransactionInputSchema = z
 		flag_color: z
 			.enum(["red", "orange", "yellow", "green", "blue", "purple"])
 			.optional(),
+		subtransactions: z
+			.array(UpdateSubtransactionSchema)
+			.min(1, "At least one subtransaction is required when provided")
+			.optional(),
 		// Metadata fields for cache invalidation
 		original_account_id: z.string().optional(),
 		original_date: z
@@ -379,7 +448,8 @@ const BulkUpdateTransactionInputSchema = z
 			.regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be in ISO format (YYYY-MM-DD)")
 			.optional(),
 	})
-	.strict();
+	.strict()
+	.superRefine(refineSplitUpdate);
 
 export type BulkUpdateTransactionInput = z.infer<
 	typeof BulkUpdateTransactionInputSchema
